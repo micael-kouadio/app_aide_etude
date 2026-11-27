@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-500 selection:text-white;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  /* Défilement fluide */
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@layer components {
+  /* Cartes modernes et animées */
+  .card-neo {
+    @apply bg-white border border-slate-200/80 rounded-2xl p-5 shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-300 ease-out;
+  }
+
+  /* Boutons interactifs avec micro-animations */
+  .btn-neo {
+    @apply inline-flex items-center justify-center font-semibold rounded-xl px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 transition-all duration-200 hover:scale-[1.02] active:scale-[0.97] select-none cursor-pointer;
+  }
+
+  .btn-neo-primary {
+    @apply btn-neo bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm hover:shadow-indigo-300/50 hover:shadow-md;
+  }
+
+  .btn-neo-white {
+    @apply btn-neo bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm;
+  }
+
+  .btn-neo-dark {
+    @apply btn-neo bg-slate-900 hover:bg-slate-800 text-white shadow-sm;
+  }
+
+  /* Badges épurés type pill */
+  .badge-neo {
+    @apply inline-flex items-center font-medium rounded-full px-2.5 py-0.5 text-xs tracking-tight transition-transform duration-200 hover:scale-105;
+  }
+
+  /* Champs de saisie fluides et propres */
+  .input-neo {
+    @apply w-full border border-slate-200 rounded-xl px-3.5 py-2.5 font-medium text-slate-800 bg-white placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-200;
+  }
+
+  /* Effet Shimmer */
+  .shimmer-effect {
+    background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2.5s infinite;
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "app-aide-etude-inp-hb",
+  "version": "1.0.0",
+  "description": "Application NotePilot - Suivi et pilotage scolaire pour TS STIC INP-HB (PWA)",
+  "scripts": {
+    "test": "node --test --experimental-strip-types shared/tests/academicEngine.test.ts",
+    "dev:server": "node --experimental-strip-types server/src/index.ts",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "start": "node --experimental-strip-types server/src/index.ts"
+  },
+  "keywords": ["inp-hb", "ts-stic", "suivi-scolaire", "pwa", "neobrutalisme"],
+  "author": "NotePilot Team",
+  "license": "ISC"
+}
