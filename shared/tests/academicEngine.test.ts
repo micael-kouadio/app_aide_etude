@@ -15,12 +15,16 @@ test('Structure TS STIC 1 - Semestre 1', () => {
   const stats = computeSemesterStats(sem);
 
   assert.equal(stats.totalCredits, 30, 'Le semestre doit comporter exactement 30 crédits');
-  assert.equal(stats.totalHours, 435, 'Le volume horaire doit être de 435 h');
+  assert.equal(stats.totalHours, 450, 'Le volume horaire doit être de 450 h');
   assert.equal(stats.ues.length, 6, 'Il doit y avoir 6 UE');
 
-  const ueEPS = stats.ues.find((u) => u.name.includes('EPS'));
-  assert.ok(ueEPS);
-  assert.equal(ueEPS.totalCredits, 2, 'L’UE EPS doit comporter 2 crédits réajustés');
+  const ueLSH = stats.ues.find((u) => u.name.includes('LSH 16'));
+  assert.ok(ueLSH);
+  assert.equal(ueLSH.totalCredits, 6, 'L’UE LSH 16 doit comporter 6 crédits');
+  const ecueEPS = ueLSH.ecues.find((e) => e.name.includes('Education physique'));
+  assert.ok(ecueEPS);
+  assert.equal(ecueEPS.credits, 2, 'L’ECUE EPS (LSH 163) doit comporter 2 crédits');
+  assert.equal(ecueEPS.hours, 30, 'L’ECUE EPS (LSH 163) doit comporter 30 heures');
 });
 
 test('Calcul Moyenne ECUE pondérée par coefficients', () => {

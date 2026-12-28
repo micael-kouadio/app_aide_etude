@@ -1,63 +1,104 @@
 import React from 'react';
-import { LayoutDashboard, BookOpen, Calculator, Target, Activity, Settings } from 'lucide-react';
+import { Icon, type IconName } from './Icon.tsx';
 
 export type TabType = 'dashboard' | 'courses' | 'simulator' | 'goals' | 'diagnosis' | 'settings';
 
 interface SidebarProps {
   currentTab: TabType;
   onSelectTab: (tab: TabType) => void;
+  isOnline: boolean;
+  isDark: boolean;
+  onToggleTheme: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => {
-  const navItems = [
-    { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-    { id: 'courses', label: 'UE & Matières', icon: BookOpen },
-    { id: 'simulator', label: 'Simulateur', icon: Calculator },
-    { id: 'goals', label: 'Objectifs', icon: Target },
-    { id: 'diagnosis', label: 'Diagnostic', icon: Activity },
-    { id: 'settings', label: 'Paramètres', icon: Settings },
-  ] as const;
+export const Sidebar: React.FC<SidebarProps> = ({
+  currentTab,
+  onSelectTab,
+  isOnline,
+  isDark,
+  onToggleTheme,
+}) => {
+  const navItems: { id: TabType; label: string; icon: IconName }[] = [
+    { id: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' },
+    { id: 'courses', label: 'Matières', icon: 'menu_book' },
+    { id: 'simulator', label: 'Simuler', icon: 'calculate' },
+    { id: 'goals', label: 'Objectifs', icon: 'flag' },
+    { id: 'diagnosis', label: 'Diagnostic', icon: 'monitoring' },
+    { id: 'settings', label: 'Profil', icon: 'person' },
+  ];
 
   return (
-    <aside className="w-60 flex-none border-r border-slate-200/80 bg-white p-4 flex flex-col gap-2 min-h-screen">
-      {/* Navigation Buttons */}
-      <nav className="flex flex-col gap-1 flex-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-3 py-2">
-          Navigation
-        </p>
+    <aside
+      aria-label="Barre latérale"
+      className="nb-sidebar fixed top-0 left-0 bottom-0 w-60 bg-surface px-gutter-md py-gutter-lg hidden md:flex flex-col justify-between gap-gutter-lg z-30 select-none"
+    >
+      <div className="flex flex-col gap-gutter-lg">
+        {/* Brand logo mark */}
+        <button
+          type="button"
+          onClick={() => onSelectTab('dashboard')}
+          className="flex items-center gap-gutter-sm px-gutter-sm text-left shrink-0 cursor-pointer min-h-11 rounded-md"
+        >
+          <span className="nb-logo-mark rounded-md w-10 h-10 inline-flex items-center justify-center shrink-0">
+            <Icon name="school" size={22} className="text-on-surface" />
+          </span>
+          <span className="font-headline text-headline-md text-on-surface">NotePilot</span>
+        </button>
 
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = currentTab === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => onSelectTab(item.id)}
-              className={`flex items-center gap-3 w-full text-left rounded-xl px-3.5 py-2.5 transition-all text-sm ${
-                isActive
-                  ? 'bg-indigo-50 text-indigo-700 font-bold shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
-              }`}
-            >
-              <Icon
-                className={`w-4 h-4 flex-shrink-0 transition-colors ${
-                  isActive ? 'text-indigo-600' : 'text-slate-400'
-                }`}
-              />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+        {/* Main navigation links */}
+        <nav aria-label="Navigation principale" className="flex flex-col gap-gutter-xs">
+          {navItems.map((item) => {
+            const isActive = currentTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectTab(item.id)}
+                className={`${
+                  isActive ? 'nb-tab-active' : 'nb-tab-inactive'
+                } rounded-full px-gutter-md py-gutter-xs inline-flex items-center gap-gutter-sm text-left min-h-11 transition-colors duration-press cursor-pointer`}
+              >
+                <Icon
+                  name={item.icon}
+                  size={20}
+                  className={isActive ? 'text-on-primary' : 'text-progression'}
+                />
+                <span className="font-title text-title-md">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-      {/* Footer Info Box */}
-      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/60 text-xs">
-        <p className="font-bold text-slate-800">TS STIC 1 A&B</p>
-        <p className="text-slate-500 text-[11px] mt-0.5">Semestre 1 · 2026-2027</p>
-        <div className="mt-2 pt-2 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-          <span>Total crédits</span>
-          <span className="font-bold text-slate-900">30 ECTS</span>
+      {/* Bottom Status & Theme Controls */}
+      <div className="flex flex-col gap-gutter-sm">
+        <div className="nb-card bg-surface-elevated rounded-md px-gutter-md py-gutter-sm flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Icon
+              name={isOnline ? 'wifi' : 'cloud_off'}
+              size={16}
+              className="text-on-surface"
+            />
+            <span className="font-label text-label-sm">
+              {isOnline ? 'En ligne' : 'Hors-ligne'}
+            </span>
+          </div>
+          <span className="text-xs font-body text-on-surface-muted">TS STIC</span>
         </div>
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-pressed={isDark}
+          aria-label={isDark ? 'Passer au thème clair' : 'Passer au thème sombre'}
+          className="nb-btn-secondary rounded-md px-gutter-md py-gutter-xs min-h-11 flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <span className="font-title text-body-md">
+            {isDark ? 'Prussian Night' : 'Honeydew Clair'}
+          </span>
+          <Icon name={isDark ? 'sun' : 'moon'} size={18} className="text-on-surface" />
+        </button>
       </div>
     </aside>
   );

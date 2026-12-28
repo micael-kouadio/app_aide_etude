@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Calculator, Target, Sparkles, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import type { Semester } from '../../../shared/src/types.ts';
-import { solveRequiredGrade, calculateECUEAverage } from '../../../shared/src/academicEngine.ts';
-import { fireConfetti } from '../utils/confetti.ts';
+import { solveRequiredGrade } from '../../../shared/src/academicEngine.ts';
+import { Icon } from './Icon.tsx';
 
 interface SimulatorViewProps {
   semester: Semester;
@@ -13,218 +12,352 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({ semester }) => {
     u.ecues.map((e) => ({
       ...e,
       ueName: u.name,
-      ueColor: u.color,
+      ueId: u.id,
     }))
   );
 
   const [selectedECUEId, setSelectedECUEId] = useState<string>(allECUEs[0]?.id || '');
-  const [targetGrade, setTargetGrade] = useState<number>(14);
-  const [upcomingCoeff, setUpcomingCoeff] = useState<number>(2);
+  const [simulatedNotes, setSimulatedNotes] = useState<Array<{ id: string; grade: number; coeff: number }>>([
+    { id: 'sim-init', grade: 14.0, coeff: 2 },
+  ]);
+  const [inputVal, setInputVal] = useState<string>('15,5 (coeff. 2)');
+  const [inputError, setInputError] = useState<string | null>(null);
+
+  // Interactive solver controls
+  const [targetGrade, setTargetGrade] = useState<number>(10);
+  const [targetCoeff, setTargetCoeff] = useState<number>(2);
 
   const selectedECUE = allECUEs.find((e) => e.id === selectedECUEId) || allECUEs[0];
-  const currentAverage = selectedECUE ? calculateECUEAverage(selectedECUE) : null;
+
+  const formatGrade = (val: number | null | undefined): string => {
+    if (val === null || val === undefined || isNaN(val)) return '--';
+    return val.toFixed(2).replace('.', ',');
+  };
+
+  const formatShort = (val: number | null | undefined): string => {
+    if (val === null || val === undefined || isNaN(val)) return '--';
+    return val.toFixed(1).replace('.', ',');
+  };
+
+  const realEvaluations = selectedECUE
+    ? selectedECUE.evaluations.filter((ev) => ev.grade !== null && !ev.isSimulated)
+    : [];
+
+  let realSum = 0;
+  let realCoeff = 0;
+  realEvaluations.forEach((ev) => {
+    const g = ev.grade ?? 0;
+    const c = ev.coefficient > 0 ? ev.coefficient : 1;
+    realSum += g * c;
+    realCoeff += c;
+  });
+  const baseAvg = realCoeff > 0 ? realSum / realCoeff : null;
+
+  let totalSum = realSum;
+  let totalCoeff = realCoeff;
+  simulatedNotes.forEach((sn) => {
+    totalSum += sn.grade * sn.coeff;
+    totalCoeff += sn.coeff;
+  });
+  const forecastAvg = totalCoeff > 0 ? totalSum / totalCoeff : null;
+  const diff = forecastAvg !== null && baseAvg !== null ? forecastAvg - baseAvg : null;
+
+  const handleTestSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = inputVal.replace(',', '.');
+    const matches = cleaned.match(/([0-9]+(?:\.[0-9]+)?)/g);
+    if (!matches || matches.length === 0) {
+      setInputError('Entre une note valide (ex : 15,5 (coeff. 2)).');
+      return;
+    }
+
+    const g = parseFloat(matches[0]);
+    const c = matches.length > 1 ? parseFloat(matches[1]) : 2;
+
+    if (isNaN(g) || g < 0 || g > 20) {
+      setInputError('La note doit être comprise entre 0 et 20.');
+      return;
+    }
+    if (isNaN(c) || c <= 0) {
+      setInputError('Le coefficient doit être supérieur à 0.');
+      return;
+    }
+
+    setInputError(null);
+    setSimulatedNotes((prev) => [
+      ...prev,
+      { id: `sim-${Date.now()}`, grade: g, coeff: c },
+    ]);
+  };
+
+  const handleRemoveSim = (id: string) => {
+    setSimulatedNotes((prev) => prev.filter((sn) => sn.id !== id));
+  };
 
   const solverResult = selectedECUE
-    ? solveRequiredGrade(selectedECUE.evaluations, targetGrade, upcomingCoeff, 20)
+    ? solveRequiredGrade(selectedECUE.evaluations, targetGrade, targetCoeff, 20)
     : null;
 
   return (
-    <div className="flex flex-col gap-6 max-w-6xl mx-auto animate-fade-in-up">
-      {/* En-tête épuré avec animation */}
-      <div className="bg-white border border-slate-200/80 p-6 rounded-2xl shadow-card transition-all duration-300 hover:shadow-card-hover">
-        <div className="flex items-center gap-2.5 mb-1.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center transition-transform hover:rotate-12 duration-300">
-            <Calculator className="w-5 h-5" />
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Simulateur & Calculateur d'Objectifs
-          </h1>
+    <div className="w-full max-w-6xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+      {/* Left card (7 cols): Simulator */}
+      <section
+        aria-label="Simulateur de moyenne"
+        className="lg:col-span-7 nb-card bg-surface-elevated text-on-surface rounded-md p-gutter-lg flex flex-col gap-gutter-lg"
+      >
+        <header className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-sm uppercase text-on-surface-muted">
+            Teste tes futures notes
+          </span>
+          <h2 className="font-headline text-headline-md text-on-surface">
+            Simulateur de notes
+          </h2>
+        </header>
+
+        {/* Subject select */}
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="subject-select" className="font-title text-title-md text-on-surface">
+            Matière
+          </label>
+          <select
+            id="subject-select"
+            value={selectedECUEId}
+            onChange={(e) => {
+              setSelectedECUEId(e.target.value);
+              setSimulatedNotes([]);
+            }}
+            className="nb-input bg-surface text-on-surface font-body text-body-lg px-gutter-md py-gutter-sm min-h-11 cursor-pointer"
+          >
+            {allECUEs.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name} ({e.ueName.split('—')[0].trim()})
+              </option>
+            ))}
+          </select>
         </div>
-        <p className="text-xs sm:text-sm text-slate-500">
-          Anticipez vos résultats : calculez précisément la note minimale requise sur vos prochains contrôles ou examens pour atteindre votre moyenne cible.
-        </p>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Simulateur Inversé : Solveur de Note */}
-        <div className="card-neo flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <div className="flex items-center gap-2">
-                <Target className="w-4 h-4 text-indigo-600" />
-                <h2 className="font-bold text-sm text-slate-900">
-                  Calculateur : « Quelle note me faut-il ? »
-                </h2>
-              </div>
-              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-                Temps Réel
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-4 text-xs font-semibold">
-              {/* Choix de la matière */}
-              <div>
-                <label className="block mb-1.5 text-slate-600">Sélectionnez la matière (ECUE)</label>
-                <select
-                  value={selectedECUEId}
-                  onChange={(e) => setSelectedECUEId(e.target.value)}
-                  className="input-neo cursor-pointer"
+        {/* Real & Simulated Chips */}
+        <div className="flex flex-col gap-gutter-sm">
+          <span className="font-label text-label-sm uppercase text-on-surface-muted">
+            Notes réelles
+          </span>
+          <div id="real-chips" className="flex flex-wrap items-center gap-gutter-sm min-h-[38px]">
+            {realEvaluations.length > 0 ? (
+              realEvaluations.map((ev) => (
+                <span
+                  key={ev.id}
+                  className="nb-chip-real rounded-full px-gutter-md py-gutter-xs inline-flex items-center gap-gutter-xs tabular-nums"
                 >
-                  {allECUEs.map((ecue) => (
-                    <option key={ecue.id} value={ecue.id}>
-                      {ecue.name} ({ecue.ueName.split('—')[0].trim()})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* État actuel de la matière */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl flex justify-between items-center transition-all hover:bg-slate-100/70">
-                <div>
-                  <p className="text-[11px] text-slate-400 uppercase tracking-wider">Moyenne actuelle</p>
-                  <p className="text-lg font-bold font-mono text-slate-900">
-                    {currentAverage !== null ? `${currentAverage.toFixed(2)} / 20` : 'Aucune note'}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[11px] text-slate-400 uppercase tracking-wider">Évaluations passées</p>
-                  <p className="text-sm font-bold text-slate-700">
-                    {selectedECUE?.evaluations.filter((e) => e.grade !== null).length} note(s)
-                  </p>
-                </div>
-              </div>
-
-              {/* Objectif de moyenne visé avec Slider fluide */}
-              <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="text-slate-600">Moyenne visée sur cette matière :</label>
-                  <span className="font-mono text-sm font-extrabold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full transition-transform hover:scale-105">
-                    {targetGrade.toFixed(1)} / 20
+                  <span className="font-title text-body-md font-bold">{formatShort(ev.grade)}</span>
+                  <span className="font-body text-body-md text-on-surface">
+                    coeff. {ev.coefficient}
                   </span>
-                </div>
-                <input
-                  type="range"
-                  min="6"
-                  max="20"
-                  step="0.5"
-                  value={targetGrade}
-                  onChange={(e) => setTargetGrade(parseFloat(e.target.value))}
-                  className="w-full accent-indigo-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
-                />
-                <div className="flex justify-between text-[10px] text-slate-400 font-medium mt-1">
-                  <span>6 (Élimination)</span>
-                  <span>10 (Validation UE)</span>
-                  <span>12 (Validation Semestre)</span>
-                  <span>16 (Mention TB)</span>
-                </div>
-              </div>
-
-              {/* Coefficient de la prochaine épreuve */}
-              <div>
-                <label className="block mb-1.5 text-slate-600">
-                  Coefficient de la prochaine épreuve / Examen
-                </label>
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setUpcomingCoeff(c)}
-                      className={`flex-1 py-2 font-bold rounded-xl text-xs transition-all duration-200 hover:scale-105 active:scale-95 ${
-                        upcomingCoeff === c
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      Coeff {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
+                </span>
+              ))
+            ) : (
+              <span className="font-body text-body-md text-on-surface-muted italic">
+                Aucune note réelle enregistrée
+              </span>
+            )}
           </div>
 
-          {/* Résultat du solveur avec animation */}
-          {solverResult && (
-            <div
-              className={`p-4 rounded-xl border mt-6 transition-all duration-300 animate-fade-in-scale ${
-                solverResult.isAchievable
-                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-900 shadow-sm'
-                  : 'bg-rose-50/90 border-rose-200 text-rose-900 shadow-sm'
+          <span className="font-label text-label-sm uppercase text-on-surface-muted pt-gutter-xs">
+            Notes simulées
+          </span>
+          <div id="sim-chips" className="flex flex-wrap items-center gap-gutter-sm min-h-[40px]">
+            {simulatedNotes.length === 0 ? (
+              <span className="font-body text-body-md text-on-surface-muted italic">
+                Ajoute une note test ci-dessous pour voir l'impact.
+              </span>
+            ) : (
+              simulatedNotes.map((sn) => (
+                <span
+                  key={sn.id}
+                  className="nb-chip-sim rounded-full px-gutter-md py-1 inline-flex items-center gap-gutter-sm tabular-nums"
+                >
+                  <span className="font-title text-body-md font-bold">{formatShort(sn.grade)}</span>
+                  <span className="font-body text-body-md text-on-surface">
+                    coeff. {sn.coeff}
+                  </span>
+                  <span className="nb-tag-sim rounded-full px-gutter-sm font-label text-[11px]">
+                    simulée
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSim(sn.id)}
+                    aria-label={`Supprimer la note simulée ${formatShort(sn.grade)}`}
+                    className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-surface-muted cursor-pointer"
+                  >
+                    <Icon name="close" size={14} className="text-on-surface" />
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Input form */}
+        <form id="sim-form" className="flex flex-col gap-gutter-xs" onSubmit={handleTestSubmit} noValidate>
+          <div className="flex items-end gap-gutter-sm">
+            <label className="flex flex-col gap-gutter-xs flex-1 min-w-0">
+              <span className="font-title text-title-md text-on-surface">Ajoute une note test</span>
+              <input
+                id="sim-grade-input"
+                type="text"
+                inputMode="decimal"
+                placeholder="Ex : 15,5 (coeff. 2)"
+                value={inputVal}
+                onChange={(e) => {
+                  setInputVal(e.target.value);
+                  if (inputError) setInputError(null);
+                }}
+                aria-invalid={Boolean(inputError)}
+                aria-describedby={inputError ? 'sim-input-error' : undefined}
+                className="nb-input bg-surface text-on-surface font-body text-body-lg tabular-nums px-gutter-md py-gutter-sm min-h-11 w-full"
+              />
+            </label>
+            <button
+              type="submit"
+              className="nb-btn-primary font-title text-title-md rounded-md px-gutter-md py-gutter-sm min-h-11 inline-flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <span>Tester</span>
+            </button>
+          </div>
+          {inputError && (
+            <p id="sim-input-error" role="alert" className="font-body text-body-md text-danger font-bold">
+              {inputError}
+            </p>
+          )}
+        </form>
+
+        {/* Forecast Average card */}
+        <article className="nb-card bg-action text-on-action rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <header>
+            <span className="font-label text-label-sm uppercase text-on-action">
+              Ta moyenne prévue (indicative)
+            </span>
+          </header>
+          <div className="flex items-baseline gap-gutter-xs tabular-nums">
+            <span className="font-display text-display-lg text-on-action">
+              {formatGrade(forecastAvg)}
+            </span>
+            <span className="font-headline text-headline-md text-on-action">/ 20</span>
+          </div>
+          <p className="font-body text-body-lg text-on-action tabular-nums">
+            {diff !== null
+              ? `${diff >= 0 ? `+${formatGrade(diff)}` : formatGrade(diff)} pts · `
+              : ''}
+            {forecastAvg !== null && forecastAvg >= 10
+              ? 'Tu passes au-dessus de 10 !'
+              : 'Continue d’explorer tes options pour franchir 10 !'}
+          </p>
+        </article>
+      </section>
+
+      {/* Right card (5 cols): Interactive Solver */}
+      <section
+        aria-label="Quelle note me faut-il ?"
+        className="lg:col-span-5 nb-card bg-surface-elevated text-on-surface rounded-md p-gutter-lg flex flex-col gap-gutter-lg"
+      >
+        <header className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-sm uppercase text-on-surface-muted">
+            Objectif du semestre
+          </span>
+          <h2 className="font-headline text-headline-md text-on-surface">
+            Quelle note me faut-il ?
+          </h2>
+        </header>
+
+        <div className="grid grid-cols-3 gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm uppercase text-on-surface-muted">
+              Actuelle
+            </span>
+            <span className="font-title text-title-md text-on-surface tabular-nums">
+              {formatGrade(baseAvg)}
+            </span>
+          </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm uppercase text-on-surface-muted">
+              Objectif
+            </span>
+            <span className="font-title text-title-md text-on-surface tabular-nums">
+              {targetGrade} / 20
+            </span>
+          </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm uppercase text-on-surface-muted">
+              Coeff.
+            </span>
+            <span className="font-title text-title-md text-on-surface tabular-nums">
+              {targetCoeff}
+            </span>
+          </div>
+        </div>
+
+        {/* Interactive sliders/controls */}
+        <div className="flex flex-col gap-gutter-md pt-2 nb-divider">
+          <label className="flex flex-col gap-1">
+            <div className="flex justify-between font-title text-body-md font-bold">
+              <span>Moyenne visée</span>
+              <span className="tabular-nums">{targetGrade} / 20</span>
+            </div>
+            <input
+              type="range"
+              min="8"
+              max="18"
+              step="0.5"
+              value={targetGrade}
+              onChange={(e) => setTargetGrade(parseFloat(e.target.value))}
+              className="w-full accent-primary cursor-pointer min-h-[32px]"
+            />
+          </label>
+
+          <label className="flex flex-col gap-1">
+            <span className="font-title text-body-md font-bold">Coefficient de la prochaine épreuve</span>
+            <input
+              type="number"
+              min="0.5"
+              max="6"
+              step="0.5"
+              value={targetCoeff}
+              onChange={(e) => setTargetCoeff(Math.max(0.5, parseFloat(e.target.value) || 1))}
+              className="nb-input bg-surface text-on-surface px-gutter-md py-gutter-xs font-body text-body-lg tabular-nums min-h-11"
+            />
+          </label>
+        </div>
+
+        {/* Computed Result */}
+        {solverResult && (
+          <div className="flex items-center justify-between gap-gutter-md pt-gutter-sm nb-divider">
+            <div className="flex items-baseline gap-gutter-xs tabular-nums">
+              <span className="font-display text-display-lg text-on-surface">
+                {solverResult.isAchievable ? formatGrade(solverResult.requiredGrade) : '> 20'}
+              </span>
+              <span className="font-headline text-headline-md text-on-surface-muted">/ 20</span>
+            </div>
+            <span
+              role="status"
+              className={`rounded-full px-gutter-md py-gutter-xs inline-flex items-center gap-1 shrink-0 font-label text-label-sm ${
+                solverResult.isAchievable ? 'nb-pill-validated' : 'nb-pill-at-risk'
               }`}
             >
-              <div className="flex items-center gap-2 mb-1.5 font-bold text-xs">
-                {solverResult.isAchievable ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Note minimale requise</span>
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="w-4 h-4 text-rose-600" />
-                    <span>Objectif impossible dans ces conditions</span>
-                  </>
-                )}
-              </div>
-
-              <div className="my-1">
-                <span className="text-3xl font-extrabold font-mono tracking-tight">
-                  {solverResult.requiredGrade.toFixed(2)}
-                </span>
-                <span className="text-sm font-semibold opacity-70"> / 20</span>
-              </div>
-
-              <p className="text-xs font-medium mt-1.5 leading-relaxed">
-                {solverResult.message}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Rappel des règles clés */}
-        <div className="card-neo flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 mb-4">
-              <Sparkles className="w-4 h-4 text-indigo-600" />
-              <h2 className="font-bold text-sm text-slate-900">Règlement Académique TS STIC 1</h2>
-            </div>
-
-            <div className="flex flex-col gap-3 text-xs leading-relaxed">
-              <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/60 transition-colors">
-                <p className="font-bold text-slate-900 mb-0.5">1. Note éliminatoire (&lt; 6/20)</p>
-                <p className="text-slate-500">
-                  Une moyenne inférieure à 6/20 sur un ECUE invalide automatiquement l'UE entière et oblige au rattrapage.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/60 transition-colors">
-                <p className="font-bold text-slate-900 mb-0.5">2. Validation de l'UE (&ge; 10/20)</p>
-                <p className="text-slate-500">
-                  L'UE est validée si sa moyenne est supérieure ou égale à 10/20 et qu'aucun ECUE n'a de note éliminatoire.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/60 transition-colors">
-                <p className="font-bold text-slate-900 mb-0.5">3. Validation du Semestre (&ge; 12/20)</p>
-                <p className="text-slate-500">
-                  Toutes les UE doivent être validées et la moyenne semestrielle corrigée des absences doit atteindre au moins 12/20.
-                </p>
-              </div>
-
-              <div className="p-3.5 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/60 transition-colors">
-                <p className="font-bold text-slate-900 mb-0.5">4. Déduction pour absences (-0,1 pt/h)</p>
-                <p className="text-slate-500">
-                  Chaque heure d'absence non justifiée retire 0,1 point sur votre moyenne semestrielle brute.
-                </p>
-              </div>
-            </div>
+              <Icon
+                name={solverResult.isAchievable ? 'check' : 'warning'}
+                size={14}
+                className={solverResult.isAchievable ? 'text-on-primary' : 'text-on-danger'}
+              />
+              <span>
+                {!solverResult.isAchievable
+                  ? 'Hors de portée'
+                  : solverResult.requiredGrade <= 13
+                  ? 'Atteignable'
+                  : 'Ambitieux'}
+              </span>
+            </span>
           </div>
-
-          <div className="mt-4 pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400 font-medium">
-            NotePilot · TS STIC 1 A&B (S1 2026-2027)
-          </div>
-        </div>
-      </div>
+        )}
+      </section>
     </div>
   );
 };

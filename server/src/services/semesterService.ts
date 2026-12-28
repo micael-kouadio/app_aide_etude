@@ -227,6 +227,8 @@ export function updateECUESettings(
     params.push(data.hours);
   }
 
+  if (updates.length === 0) return true;
+
   updates.push('updated_at = ?');
   params.push(new Date().toISOString());
   params.push(ecueId);
@@ -249,7 +251,7 @@ export function saveEvaluation(
   },
   userId: string
 ): string | null {
-  // Vérification de propriété
+  // Vérification de propriété de l'ECUE cible
   const check = db.prepare(`
     SELECT e.id FROM ecues e
     JOIN ues u ON e.ue_id = u.id
@@ -261,6 +263,21 @@ export function saveEvaluation(
 
   const now = new Date().toISOString();
   const id = evaluation.id || `eval-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  // Protection IDOR : si l'évaluation existe déjà, vérifier qu'elle appartient à userId
+  if (evaluation.id) {
+    const existing = db.prepare(`
+      SELECT s.user_id AS owner_id FROM evaluations ev
+      JOIN ecues e ON ev.ecue_id = e.id
+      JOIN ues u ON e.ue_id = u.id
+      JOIN semesters s ON u.semester_id = s.id
+      WHERE ev.id = ?
+    `).get(evaluation.id) as { owner_id: string } | undefined;
+
+    if (existing && existing.owner_id !== userId) {
+      return null;
+    }
+  }
 
   db.prepare(`
     INSERT INTO evaluations (id, ecue_id, title, grade, max_grade, coefficient, date, is_simulated, is_catchup, created_at, updated_at)

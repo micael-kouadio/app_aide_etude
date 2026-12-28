@@ -4,8 +4,13 @@ import { Sidebar, type TabType } from './components/Sidebar.tsx';
 import { DashboardView } from './components/DashboardView.tsx';
 import { UEDetailView } from './components/UEDetailView.tsx';
 import { SimulatorView } from './components/SimulatorView.tsx';
+import { GoalsView } from './components/GoalsView.tsx';
+import { DiagnosticView } from './components/DiagnosticView.tsx';
+import { ProfileView } from './components/ProfileView.tsx';
+import { AddGradeModal } from './components/AddGradeModal.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
 import {
+  IS_STATIC_MODE,
   getCurrentUser,
   loadUserSemesters,
   saveEvaluationOfflineFirst,
@@ -13,17 +18,20 @@ import {
   updateECUESettingsOfflineFirst,
   flushSyncQueue,
   removeAuthToken,
+  resetSemesterToOfficial,
+  createLocalProfile,
+  updateLocalProfile,
 } from './api/clientApi.ts';
 import { localDb } from './db/indexedDb.ts';
-import { createInitialTSSTIC1Semester } from '../../shared/src/seedData.ts';
 import { computeSemesterStats, generateDiagnosticAlerts } from '../../shared/src/academicEngine.ts';
 import type { Semester, User } from '../../shared/src/types.ts';
 import { fireConfetti } from './utils/confetti.ts';
-import { LayoutDashboard, BookOpen, Calculator, Activity } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isAddGradeOpen, setIsAddGradeOpen] = useState(false);
+  const [preselectedEcueId, setPreselectedEcueId] = useState<string | undefined>(undefined);
   const [currentTab, setCurrentTab] = useState<TabType>('dashboard');
   const [semesters, setSemesters] = useState<Semester[]>([]);
   const [activeSemesterId, setActiveSemesterId] = useState<string>('');
@@ -32,6 +40,28 @@ export const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [syncToast, setSyncToast] = useState<string | null>(null);
+
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('notepilot_theme');
+      if (saved === 'dark') return true;
+      if (saved === 'light') return false;
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('notepilot_theme', isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage error
+    }
+  }, [isDark]);
+
+  const toggleTheme = () => setIsDark((prev) => !prev);
 
   const refreshPendingSyncCount = async () => {
     try {
@@ -53,7 +83,21 @@ export const App: React.FC = () => {
           setActiveSemesterId(sems[0].id);
         }
       } else {
-        setIsAuthOpen(true);
+        const localSems = await localDb.semesters.toArray();
+        if (localSems.length > 0) {
+          setSemesters(localSems);
+          setActiveSemesterId(localSems[0].id);
+          setUser({
+            id: localSems[0].userId,
+            email: 'etudiant@notepilot.local',
+            fullName: 'Étudiant TS STIC',
+            filiere: 'TS STIC',
+            classe: 'TS STIC 1 A&B',
+            createdAt: new Date().toISOString(),
+          });
+        } else {
+          setIsAuthOpen(true);
+        }
       }
       refreshPendingSyncCount();
     }
@@ -61,6 +105,9 @@ export const App: React.FC = () => {
 
     const handleOnline = async () => {
       setIsOnline(true);
+      if (IS_STATIC_MODE) {
+        return;
+      }
       const res = await flushSyncQueue(activeSemesterId);
       if (res.synced > 0) {
         setSyncToast(`Connexion rétablie : ${res.synced} note(s) synchronisée(s) !`);
@@ -69,7 +116,9 @@ export const App: React.FC = () => {
       }
       refreshPendingSyncCount();
       const updatedSems = await loadUserSemesters();
-      setSemesters(updatedSems);
+      if (updatedSems.length > 0) {
+        setSemesters(updatedSems);
+      }
     };
 
     const handleOffline = () => {
@@ -107,12 +156,26 @@ export const App: React.FC = () => {
       setTimeout(() => setSyncToast(null), 3000);
       const sems = await loadUserSemesters();
       setSemesters(sems);
+    } else {
+      setSyncToast('Tout est déjà à jour !');
+      setTimeout(() => setSyncToast(null), 2500);
     }
     refreshPendingSyncCount();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     removeAuthToken();
+    if (!IS_STATIC_MODE) {
+      await localDb.transaction('rw', localDb.user, localDb.semesters, localDb.syncQueue, async () => {
+        await localDb.user.clear();
+        await localDb.semesters.clear();
+        await localDb.syncQueue.clear();
+      });
+      setSemesters([]);
+      setActiveSemesterId('');
+      setSelectedUEId(null);
+      setPendingSyncCount(0);
+    }
     setUser(null);
     setIsAuthOpen(true);
   };
@@ -133,194 +196,232 @@ export const App: React.FC = () => {
   };
 
   const handleContinueOffline = async () => {
-    const demoUser: User = {
-      id: 'local-offline-user',
-      email: 'offline@notepilot.local',
+    const { user: localUser, initialSemester } = await createLocalProfile({
       fullName: 'Étudiant TS STIC',
+      email: 'etudiant@notepilot.local',
       filiere: 'TS STIC',
       classe: 'TS STIC 1 A&B',
-      createdAt: new Date().toISOString(),
-    };
-    const demoSem = createInitialTSSTIC1Semester(demoUser.id);
-    await localDb.semesters.put(demoSem);
-    setUser(demoUser);
-    setSemesters([demoSem]);
-    setActiveSemesterId(demoSem.id);
+    });
+    const allSems = await localDb.semesters.toArray();
+    const semsToUse = allSems.length > 0 ? allSems : [initialSemester];
+    setUser(localUser);
+    setSemesters(semsToUse);
+    setActiveSemesterId(semsToUse[0].id);
     setIsAuthOpen(false);
     fireConfetti();
   };
 
-  const handleSaveEvaluation = async (evaluation: any) => {
+  const handleSaveProfile = async (updates: {
+    fullName: string;
+    email: string;
+    filiere: string;
+    classe: string;
+  }) => {
+    const updatedUser = await updateLocalProfile(updates);
+    if (updatedUser) {
+      setUser(updatedUser);
+    }
+  };
+
+  const handleRestoreBackup = async (restoredUser: User | null, restoredSemesters: Semester[]) => {
+    let activeUser = restoredUser;
+    if (!activeUser) {
+      activeUser = await updateLocalProfile({});
+    }
+    setUser(activeUser);
+    setSemesters(restoredSemesters);
+    if (restoredSemesters.length > 0) {
+      setActiveSemesterId(restoredSemesters[0].id);
+    }
+    setSelectedUEId(null);
+    setIsAuthOpen(false);
+    refreshPendingSyncCount();
+    fireConfetti();
+    setSyncToast('Sauvegarde restaurée avec succès !');
+    setTimeout(() => setSyncToast(null), 3500);
+  };
+
+  const handleSaveEvaluation = async (evalData: any) => {
     if (!activeSemester) return;
-    const updatedSem = await saveEvaluationOfflineFirst(evaluation, activeSemester.id);
-    setSemesters((prev) => prev.map((s) => (s.id === updatedSem.id ? updatedSem : s)));
+    const updated = await saveEvaluationOfflineFirst(evalData, activeSemester.id);
+    setSemesters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     refreshPendingSyncCount();
   };
 
   const handleDeleteEvaluation = async (evalId: string, ecueId: string) => {
     if (!activeSemester) return;
-    const updatedSem = await deleteEvaluationOfflineFirst(evalId, ecueId, activeSemester.id);
-    setSemesters((prev) => prev.map((s) => (s.id === updatedSem.id ? updatedSem : s)));
+    const updated = await deleteEvaluationOfflineFirst(evalId, ecueId, activeSemester.id);
+    setSemesters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     refreshPendingSyncCount();
   };
 
   const handleUpdateECUESettings = async (ecueId: string, data: any) => {
     if (!activeSemester) return;
-    const updatedSem = await updateECUESettingsOfflineFirst(ecueId, activeSemester.id, data);
-    setSemesters((prev) => prev.map((s) => (s.id === updatedSem.id ? updatedSem : s)));
+    const updated = await updateECUESettingsOfflineFirst(ecueId, activeSemester.id, data);
+    setSemesters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
     refreshPendingSyncCount();
   };
 
-  const handleSelectUEFromDashboard = (ueId: string) => {
-    setSelectedUEId(ueId);
-    setCurrentTab('courses');
+  const handleResetSemester = async () => {
+    if (!user) return;
+    if (!window.confirm('Réinitialiser le semestre avec la maquette officielle S1 (MAG 11, TBO 12, CIN 13, BAE 14, PRO 15, LSH 16) ? Vos notes saisies seront effacées.')) {
+      return;
+    }
+    const freshSem = await resetSemesterToOfficial(user.id);
+    setSemesters([freshSem]);
+    setActiveSemesterId(freshSem.id);
+    setSelectedUEId(null);
+    refreshPendingSyncCount();
+    setSyncToast('Maquette officielle S1 appliquée !');
+    setTimeout(() => setSyncToast(null), 3000);
   };
 
-  return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-sans selection:bg-indigo-500 selection:text-white">
-      <Navbar
-        user={user}
-        isOnline={isOnline}
-        pendingSyncCount={pendingSyncCount}
-        onSyncNow={handleManualSync}
-        onLogout={handleLogout}
-      />
+  const handleOpenAddGradeForECUE = (ecueId: string, ueId: string) => {
+    setPreselectedEcueId(ecueId);
+    setSelectedUEId(ueId);
+    setIsAddGradeOpen(true);
+  };
 
-      {/* Toast Notification Sync avec animation */}
+  const handleOpenGeneralAddGrade = () => {
+    setPreselectedEcueId(undefined);
+    setIsAddGradeOpen(true);
+  };
+
+  const semesterOptions = useMemo(() => {
+    return semesters.map((s) => ({
+      id: s.id,
+      label: `${s.name} · ${s.academicYear}`,
+    }));
+  }, [semesters]);
+
+  return (
+    <div className="min-h-screen bg-surface text-on-surface font-body flex flex-col selection:bg-surface-elevated selection:text-primary">
+      {/* Toast Notification */}
       {syncToast && (
-        <div className="fixed top-16 right-4 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700/60 font-semibold text-xs flex items-center gap-2 animate-slide-in-right">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>{syncToast}</span>
+        <div
+          role="status"
+          className="fixed top-4 right-4 z-50 nb-card bg-surface-elevated text-on-surface px-gutter-md py-gutter-sm rounded-md animate-surface-enter"
+        >
+          <p className="font-title text-body-md font-bold">{syncToast}</p>
         </div>
       )}
 
-      <div className="flex flex-1">
-        {/* Sidebar Desktop */}
-        <div className="hidden md:block">
-          <Sidebar currentTab={currentTab} onSelectTab={setCurrentTab} />
-        </div>
+      {/* Desktop Sidebar */}
+      <Sidebar
+        currentTab={currentTab}
+        onSelectTab={setCurrentTab}
+        isOnline={isOnline}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
 
-        {/* Contenu Principal avec animation de transition */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto pb-24 md:pb-8">
-          <div key={currentTab} className="animate-fade-in-up">
-            {currentTab === 'dashboard' && (
-              <DashboardView
-                user={user}
-                semester={activeSemester}
-                stats={semesterStats}
-                alerts={diagnosticAlerts}
-                onOpenAddGrade={() => {
-                  setSelectedUEId(activeSemester?.ues[0]?.id || null);
-                  setCurrentTab('courses');
-                }}
-                onOpenSimulator={() => setCurrentTab('simulator')}
-                onSelectUE={handleSelectUEFromDashboard}
-              />
-            )}
+      {/* Main Wrapper with desktop padding */}
+      <div className="md:pl-60 min-h-screen flex flex-col pb-24 md:pb-8">
+        {/* Topbar & Mobile Bottom Navigation */}
+        <Navbar
+          user={user}
+          currentTab={currentTab}
+          onSelectTab={setCurrentTab}
+          isOnline={isOnline}
+          pendingSyncCount={pendingSyncCount}
+          onSyncNow={handleManualSync}
+          onOpenAddGrade={handleOpenGeneralAddGrade}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          semesterName={activeSemester ? `${activeSemester.name} · ${activeSemester.academicYear}` : undefined}
+          semesterOptions={semesterOptions}
+          activeSemesterId={activeSemesterId}
+          onSelectSemester={setActiveSemesterId}
+        />
 
-            {currentTab === 'courses' && activeSemester && (
-              <UEDetailView
-                semester={activeSemester}
-                selectedUEId={selectedUEId}
-                onBackToDashboard={() => setCurrentTab('dashboard')}
-                onSaveEvaluation={handleSaveEvaluation}
-                onDeleteEvaluation={handleDeleteEvaluation}
-                onUpdateECUESettings={handleUpdateECUESettings}
-              />
-            )}
+        {/* Dynamic Content Views */}
+        <main className="flex-1 w-full">
+          {currentTab === 'dashboard' && (
+            <DashboardView
+              user={user}
+              semester={activeSemester}
+              stats={semesterStats}
+              alerts={diagnosticAlerts}
+              onOpenAddGrade={handleOpenGeneralAddGrade}
+              onOpenSimulator={() => setCurrentTab('simulator')}
+              onSelectUE={(ueId) => {
+                setSelectedUEId(ueId);
+                setCurrentTab('courses');
+              }}
+              onNavigateToGoals={() => setCurrentTab('goals')}
+            />
+          )}
 
-            {currentTab === 'simulator' && activeSemester && (
-              <SimulatorView semester={activeSemester} />
-            )}
+          {currentTab === 'courses' && activeSemester && (
+            <UEDetailView
+              semester={activeSemester}
+              selectedUEId={selectedUEId}
+              onBackToDashboard={() => setCurrentTab('dashboard')}
+              onOpenAddGradeForECUE={handleOpenAddGradeForECUE}
+              onSaveEvaluation={handleSaveEvaluation}
+              onDeleteEvaluation={handleDeleteEvaluation}
+              onUpdateECUESettings={handleUpdateECUESettings}
+            />
+          )}
 
-            {currentTab === 'goals' && (
-              <div className="max-w-4xl mx-auto card-neo flex flex-col gap-4 animate-fade-in-up">
-                <h1 className="text-xl font-bold text-slate-900">Objectifs Personnels & Cibles</h1>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Fixez vos moyennes cibles dans l'onglet <strong>UE & Matières</strong>. Vos barres de progression s'actualisent automatiquement sur le tableau de bord avec des jauges dynamiques.
-                </p>
-                <button
-                  onClick={() => setCurrentTab('courses')}
-                  className="btn-neo-primary self-start text-xs font-semibold px-4 py-2"
-                >
-                  Gérer mes matières et objectifs
-                </button>
-              </div>
-            )}
+          {currentTab === 'simulator' && activeSemester && (
+            <SimulatorView semester={activeSemester} />
+          )}
 
-            {currentTab === 'diagnosis' && (
-              <div className="max-w-4xl mx-auto card-neo flex flex-col gap-4 animate-fade-in-up">
-                <h1 className="text-xl font-bold text-slate-900">Diagnostic & Alertes Pédagogiques</h1>
-                <div className="flex flex-col gap-3">
-                  {diagnosticAlerts.length > 0 ? (
-                    diagnosticAlerts.map((a, i) => (
-                      <div
-                        key={i}
-                        className="p-4 border border-slate-200/80 rounded-xl bg-slate-50/60 hover:scale-[1.01] transition-transform duration-200"
-                      >
-                        <p className="font-bold text-sm text-slate-800">{a.title}</p>
-                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">{a.message}</p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-slate-500">Aucune alerte à signaler pour l'instant.</p>
-                  )}
-                </div>
-              </div>
-            )}
+          {currentTab === 'goals' && activeSemester && (
+            <GoalsView
+              semester={activeSemester}
+              onUpdateECUESettings={handleUpdateECUESettings}
+            />
+          )}
 
-            {currentTab === 'settings' && (
-              <div className="max-w-2xl mx-auto card-neo flex flex-col gap-4 animate-fade-in-up">
-                <h1 className="text-xl font-bold text-slate-900">Paramètres & Profil</h1>
-                <div className="text-xs font-medium text-slate-600 flex flex-col gap-2 p-4 bg-slate-50 rounded-xl border border-slate-200/60">
-                  <p><span className="text-slate-400">Nom :</span> <strong className="text-slate-900">{user?.fullName}</strong></p>
-                  <p><span className="text-slate-400">Email :</span> <strong className="text-slate-900">{user?.email}</strong></p>
-                  <p><span className="text-slate-400">Filière :</span> <strong className="text-slate-900">{user?.filiere}</strong></p>
-                  <p><span className="text-slate-400">Promotion :</span> <strong className="text-slate-900">{user?.classe}</strong></p>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="btn-neo bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 self-start text-xs font-semibold"
-                >
-                  Se déconnecter
-                </button>
-              </div>
-            )}
-          </div>
+          {currentTab === 'diagnosis' && (
+            <DiagnosticView
+              stats={semesterStats}
+              alerts={diagnosticAlerts}
+              onBackToDashboard={() => setCurrentTab('dashboard')}
+              onOpenSimulator={() => setCurrentTab('simulator')}
+            />
+          )}
+
+          {currentTab === 'settings' && (
+            <ProfileView
+              user={user}
+              semesters={semesters}
+              isOnline={isOnline}
+              pendingSyncCount={pendingSyncCount}
+              onSyncNow={handleManualSync}
+              onLogout={handleLogout}
+              onSaveProfile={handleSaveProfile}
+              onRestoreBackup={handleRestoreBackup}
+              onResetSemester={handleResetSemester}
+              onBackToDashboard={() => setCurrentTab('dashboard')}
+              isDark={isDark}
+              onToggleTheme={toggleTheme}
+            />
+          )}
         </main>
       </div>
 
-      {/* Barre de navigation Mobile épurée */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200/80 p-2 flex justify-around z-40">
-        {[
-          { id: 'dashboard', label: 'Bord', icon: LayoutDashboard },
-          { id: 'courses', label: 'Matières', icon: BookOpen },
-          { id: 'simulator', label: 'Simulateur', icon: Calculator },
-          { id: 'diagnosis', label: 'Alertes', icon: Activity },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = currentTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setCurrentTab(tab.id as TabType)}
-              className={`flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl font-semibold text-[11px] transition-all duration-200 active:scale-95 ${
-                isActive ? 'text-indigo-600 bg-indigo-50/80 font-bold scale-105' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Add Grade Modal */}
+      {activeSemester && (
+        <AddGradeModal
+          isOpen={isAddGradeOpen}
+          onClose={() => setIsAddGradeOpen(false)}
+          semester={activeSemester}
+          defaultEcueId={preselectedEcueId}
+          onSaveEvaluation={handleSaveEvaluation}
+        />
+      )}
 
-      {/* Modal d'authentification */}
+      {/* Auth Modal */}
       <AuthModal
         isOpen={isAuthOpen}
         onSuccess={handleAuthSuccess}
         onContinueOffline={handleContinueOffline}
+        onRestoreBackup={handleRestoreBackup}
       />
     </div>
   );
 };
+export default App;

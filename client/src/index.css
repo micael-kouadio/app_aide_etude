@@ -2,55 +2,342 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Surfaces (Light - Honeydew & Prussian) */
+  --color-surface: #F1FAEE;
+  --color-surface-elevated: #A8DADC;
+  --color-surface-card: #FFFFFF;
+  --color-surface-muted: #E3F2E6;
+
+  /* Text & Borders */
+  --color-primary: #1D3557;
+  --color-on-primary: #F1FAEE;
+  --color-secondary: #457B9D;
+  --color-on-secondary: #FBFEFA;
+  --color-muted-text: #355070;
+  --color-border: #1D3557;
+  --color-border-subtle: #457B9D;
+
+  /* Academic Semantics (WCAG AA >= 4.5:1) */
+  --color-success: #1D3557;
+  --color-on-success: #F1FAEE;
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-danger: #C92A37;
+  --color-on-danger: #F1FAEE;
+
+  /* Focus & Shadows */
+  --color-focus-ring: #1D3557;
+  --shadow-hard: 3px 3px 0px #1D3557;
+  --shadow-hard-sm: 2px 2px 0px #1D3557;
+  --backdrop-scrim: rgba(29, 53, 87, 0.32);
+}
+
+.dark {
+  /* Dark Mode: Prussian Night */
+  --color-surface: #0F1E33;
+  --color-surface-elevated: #1D3557;
+  --color-surface-card: #162944;
+  --color-surface-muted: #244066;
+
+  --color-primary: #A8DADC;
+  --color-on-primary: #0F1E33;
+  --color-secondary: #6FB3D2;
+  --color-on-secondary: #0F1E33;
+  --color-muted-text: #CBE8E9;
+  --color-border: #A8DADC;
+  --color-border-subtle: #457B9D;
+
+  --color-success: #A8DADC;
+  --color-on-success: #0F1E33;
+  --color-warning: #F59E0B;
+  --color-on-warning: #0F1E33;
+  --color-danger: #FF5A65;
+  --color-on-danger: #0F1E33;
+
+  --color-focus-ring: #A8DADC;
+  --shadow-hard: 3px 3px 0px #060D17;
+  --shadow-hard-sm: 2px 2px 0px #060D17;
+  --backdrop-scrim: rgba(6, 13, 23, 0.65);
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-indigo-500 selection:text-white;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--color-surface);
+    color: var(--color-primary);
+    font-family: 'Quicksand', system-ui, sans-serif;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
   }
 
-  /* Défilement fluide */
   html {
     scroll-behavior: smooth;
   }
+
+  /* Accessible keyboard focus indicator across all controls */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
-@layer components {
-  /* Cartes modernes et animées */
-  .card-neo {
-    @apply bg-white border border-slate-200/80 rounded-2xl p-5 shadow-card hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-300 ease-out;
-  }
+/* NotePilot V2 Design System Components */
+.nb-card {
+  border: 2px solid var(--color-border);
+}
 
-  /* Boutons interactifs avec micro-animations */
-  .btn-neo {
-    @apply inline-flex items-center justify-center font-semibold rounded-xl px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 transition-all duration-200 hover:scale-[1.02] active:scale-[0.97] select-none cursor-pointer;
-  }
+.nb-card-dashed {
+  border: 2px dashed var(--color-border);
+}
 
-  .btn-neo-primary {
-    @apply btn-neo bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm hover:shadow-indigo-300/50 hover:shadow-md;
-  }
+.nb-logo-mark {
+  border: 2px solid var(--color-border);
+  background-color: var(--color-surface-elevated);
+  color: var(--color-primary);
+}
 
-  .btn-neo-white {
-    @apply btn-neo bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 shadow-sm;
-  }
+.nb-avatar {
+  border: 2px solid var(--color-border);
+  background-color: var(--color-surface-elevated);
+  color: var(--color-primary);
+}
 
-  .btn-neo-dark {
-    @apply btn-neo bg-slate-900 hover:bg-slate-800 text-white shadow-sm;
-  }
+/* Status Pills (WCAG AA compliant, double-encoded) */
+.nb-pill-validated,
+.nb-pill-reached {
+  background-color: var(--color-success);
+  color: var(--color-on-success);
+  border: 2px solid var(--color-success);
+}
 
-  /* Badges épurés type pill */
-  .badge-neo {
-    @apply inline-flex items-center font-medium rounded-full px-2.5 py-0.5 text-xs tracking-tight transition-transform duration-200 hover:scale-105;
-  }
+.nb-pill-at-risk {
+  background-color: var(--color-danger);
+  color: var(--color-on-danger);
+  border: 2px solid var(--color-danger);
+}
 
-  /* Champs de saisie fluides et propres */
-  .input-neo {
-    @apply w-full border border-slate-200 rounded-xl px-3.5 py-2.5 font-medium text-slate-800 bg-white placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all duration-200;
-  }
+.nb-pill-invalidated {
+  background-color: var(--color-danger);
+  color: var(--color-on-danger);
+  border: 2px dashed var(--color-on-danger);
+}
 
-  /* Effet Shimmer */
-  .shimmer-effect {
-    background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 100%);
-    background-size: 200% 100%;
-    animation: shimmer 2.5s infinite;
+.nb-pill-upcoming {
+  border: 2px dashed var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.nb-chip-real {
+  border: 2px solid var(--color-border);
+  background-color: var(--color-surface-elevated);
+  color: var(--color-primary);
+}
+
+.nb-chip-sim {
+  border: 2px dashed var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.nb-tag-sim {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-primary);
+  border: 2px solid var(--color-border);
+}
+
+/* Sidebar & Navigation */
+.nb-sidebar {
+  border-right: 2px solid var(--color-border-subtle);
+}
+
+.nb-topbar {
+  border-bottom: 2px solid var(--color-border-subtle);
+}
+
+.nb-tab-active {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.nb-tab-inactive {
+  color: var(--color-primary);
+}
+
+.nb-tab-inactive:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.nb-nav {
+  border-top: 2px solid var(--color-border-subtle);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+/* UE state in list */
+.nb-ue-active {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.nb-ue-inactive {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-primary);
+}
+
+.nb-ue-inactive:hover {
+  background-color: var(--color-surface-muted);
+}
+
+/* Inputs & Buttons */
+.nb-input {
+  border: 2px solid var(--color-border);
+  border-radius: 14px;
+}
+
+.nb-btn-primary {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border: 2px solid var(--color-border);
+  box-shadow: var(--shadow-hard);
+  transition: transform 100ms ease-out, box-shadow 100ms ease-out;
+}
+
+.nb-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.nb-btn-primary:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--color-border);
+}
+
+.nb-btn-secondary {
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+  border: 2px solid var(--color-border);
+  transition: background-color 120ms ease-out, transform 100ms ease-out;
+}
+
+.nb-btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-muted);
+}
+
+.nb-btn-secondary:active:not(:disabled) {
+  transform: translate(1px, 1px);
+}
+
+.nb-btn-back,
+.nb-btn-close {
+  border: 2px solid var(--color-border);
+}
+
+.nb-toggle {
+  border: 2px solid var(--color-border);
+}
+
+.nb-toggle-active {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.nb-toggle-idle {
+  background-color: var(--color-surface);
+  color: var(--color-primary);
+}
+
+/* Progress & Bullet Bars */
+.nb-bar-track {
+  height: 10px;
+  border: 2px solid var(--color-border);
+  border-radius: 9999px;
+  background-color: var(--color-surface);
+  overflow: hidden;
+  position: relative;
+}
+
+.nb-bar-track-thin {
+  height: 8px;
+  border: 2px solid var(--color-border);
+  border-radius: 9999px;
+  background-color: var(--color-surface);
+  overflow: hidden;
+  position: relative;
+}
+
+.nb-bar-fill {
+  height: 100%;
+  background-color: var(--color-secondary);
+}
+
+.nb-bar-fill-primary {
+  height: 100%;
+  background-color: var(--color-primary);
+}
+
+.nb-divider {
+  border-top: 2px solid var(--color-border-subtle);
+}
+
+.nb-table-head {
+  border-bottom: 2px solid var(--color-border);
+  background-color: var(--color-surface-elevated);
+}
+
+.nb-row-dashed {
+  border-bottom: 2px dashed var(--color-border);
+}
+
+.nb-row-solid {
+  border-bottom: 2px solid var(--color-border);
+}
+
+.nb-fab {
+  background-color: var(--color-primary);
+  color: var(--color-on-primary);
+  border: 2px solid var(--color-border);
+  box-shadow: var(--shadow-hard);
+  bottom: calc(80px + env(safe-area-inset-bottom));
+}
+
+.nb-fab:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--color-border);
+}
+
+.nb-backdrop {
+  background-color: var(--backdrop-scrim);
+}
+
+.nb-muted {
+  color: var(--color-muted-text);
+}
+
+@keyframes surfaceEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-surface-enter {
+  animation: surfaceEnter 200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+/* Strict Reduced Motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

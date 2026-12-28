@@ -58,16 +58,20 @@ function calculateRawEvalsAverage(
     catchupGrade !== null &&
     catchupGrade !== undefined
   ) {
+    const normalize = (ev: Evaluation) =>
+      ev.maxGrade && ev.maxGrade !== 20 ? (ev.grade! / ev.maxGrade) * 20 : ev.grade!;
+
     let lowestIndex = 0;
     for (let i = 1; i < processedEvals.length; i++) {
-      if ((processedEvals[i].grade ?? 0) < (processedEvals[lowestIndex].grade ?? 0)) {
+      if (normalize(processedEvals[i]) < normalize(processedEvals[lowestIndex])) {
         lowestIndex = i;
       }
     }
-    if ((catchupGrade ?? 0) > (processedEvals[lowestIndex].grade ?? 0)) {
+    if (catchupGrade > normalize(processedEvals[lowestIndex])) {
       processedEvals[lowestIndex] = {
         ...processedEvals[lowestIndex],
         grade: catchupGrade,
+        maxGrade: 20,
       };
     }
   }

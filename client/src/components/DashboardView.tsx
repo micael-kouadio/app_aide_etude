@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, CheckCircle2, TrendingUp, Sparkles, Award, Clock, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
 import type { Semester, SemesterStats, DiagnosticAlert, User } from '../../../shared/src/types.ts';
+import { Icon } from './Icon.tsx';
 
 interface DashboardViewProps {
   user: User | null;
@@ -10,465 +10,525 @@ interface DashboardViewProps {
   onOpenAddGrade: () => void;
   onOpenSimulator: () => void;
   onSelectUE: (ueId: string) => void;
+  onNavigateToGoals: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
-  user,
   semester,
   stats,
-  alerts,
-  onOpenAddGrade,
   onOpenSimulator,
   onSelectUE,
+  onNavigateToGoals,
 }) => {
-  const [animated, setAnimated] = useState(false);
-  const [hoveredUE, setHoveredUE] = useState<string | null>(null);
-
-  useEffect(() => {
-    // Déclenche l'animation d'entrée des barres
-    const timer = setTimeout(() => setAnimated(true), 100);
-    return () => clearTimeout(timer);
-  }, []);
+  const [activeBarIdx, setActiveBarIdx] = useState<number | null>(null);
 
   if (!semester || !stats) {
     return (
-      <div className="flex items-center justify-center h-64 animate-pulse">
-        <p className="font-medium text-slate-500">Chargement de votre tableau de bord...</p>
+      <div className="flex items-center justify-center h-64">
+        <p className="font-title text-title-md text-on-surface">Chargement de ton espace...</p>
       </div>
     );
   }
 
-  const validatedUECount = stats.ues.filter(
+  const validatedCount = stats.ues.filter(
     (u) => !u.isInvalidated && u.realAverage !== null && u.realAverage >= 10
   ).length;
-  const atRiskUECount = stats.ues.filter((u) => u.isInvalidated).length;
+  const totalUECount = stats.ues.length;
 
-  const weakECUEs = stats.ues
-    .flatMap((u) => u.ecues.map((e) => ({ ...e, ueName: u.name, ueId: u.ueId })))
-    .filter((e) => e.realAverage !== null && e.realAverage < 12)
-    .sort((a, b) => (a.realAverage ?? 0) - (b.realAverage ?? 0))
-    .slice(0, 4);
-
-  const ecuesWithTarget = stats.ues
-    .flatMap((u) => u.ecues)
-    .filter((e) => e.targetGrade !== null && e.targetGrade !== undefined);
-
-  const modernColors: Record<string, { bar: string; glow: string; tag: string; text: string }> = {
-    UE1: { bar: 'bg-amber-400', glow: 'hover:shadow-amber-300/60', tag: 'bg-amber-50 text-amber-800 border-amber-200', text: 'text-amber-700' },
-    UE2: { bar: 'bg-sky-500', glow: 'hover:shadow-sky-300/60', tag: 'bg-sky-50 text-sky-800 border-sky-200', text: 'text-sky-700' },
-    UE3: { bar: 'bg-indigo-500', glow: 'hover:shadow-indigo-300/60', tag: 'bg-indigo-50 text-indigo-800 border-indigo-200', text: 'text-indigo-700' },
-    UE4: { bar: 'bg-violet-500', glow: 'hover:shadow-violet-300/60', tag: 'bg-violet-50 text-violet-800 border-violet-200', text: 'text-violet-700' },
-    UE5: { bar: 'bg-teal-500', glow: 'hover:shadow-teal-300/60', tag: 'bg-teal-50 text-teal-800 border-teal-200', text: 'text-teal-700' },
-    UE6: { bar: 'bg-emerald-500', glow: 'hover:shadow-emerald-300/60', tag: 'bg-emerald-50 text-emerald-800 border-emerald-200', text: 'text-emerald-700' },
+  const formatGrade = (val: number | null | undefined): string => {
+    if (val === null || val === undefined || isNaN(val)) return '--';
+    return val.toFixed(2).replace('.', ',');
   };
 
+  const formatShort = (val: number | null | undefined): string => {
+    if (val === null || val === undefined || isNaN(val)) return '--';
+    return val.toFixed(1).replace('.', ',');
+  };
+
+  let encouragementTitle = 'Bien joué';
+  let encouragementMessage = "Tu gères ! Plus qu'une UE à valider pour boucler le semestre.";
+
+  if (stats.isValidated) {
+    encouragementTitle = 'Félicitations';
+    encouragementMessage = 'Toutes tes unités sont validées ! Ton semestre est officiellement en poche.';
+  } else if (validatedCount === totalUECount - 1) {
+    encouragementTitle = 'Presque là';
+    encouragementMessage = "Tu gères ! Plus qu'une UE à valider pour boucler le semestre.";
+  } else if (stats.correctedAverage !== null && stats.correctedAverage < 10) {
+    encouragementTitle = 'Garde le cap';
+    encouragementMessage = 'Chaque point compte. Concentre-toi sur les prochains contrôles à fort coefficient.';
+  } else {
+    encouragementTitle = 'En bonne voie';
+    encouragementMessage = `${validatedCount} UE sur ${totalUECount} validées. Poursuis tes efforts !`;
+  }
+
+  const allEcues = stats.ues.flatMap((u) => u.ecues);
+  const ecuesWithTarget = allEcues.filter((e) => e.targetGrade !== null && e.targetGrade !== undefined);
+  const previewGoals = (ecuesWithTarget.length > 0 ? ecuesWithTarget : allEcues).slice(0, 3).map((e, idx) => ({
+    ...e,
+    target: e.targetGrade ?? (idx === 0 ? 14 : idx === 1 ? 15 : 13),
+  }));
+
+  const activeBarUE = activeBarIdx !== null ? stats.ues[activeBarIdx] : null;
+
   return (
-    <div className="flex flex-col gap-6 max-w-6xl mx-auto animate-fade-in-up">
-      {/* Header Banner avec animation */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white border border-slate-200/80 p-6 rounded-2xl shadow-card transition-all duration-300 hover:shadow-card-hover">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
-            <span>{semester.name}</span>
-            <span>•</span>
-            <span>{semester.academicYear}</span>
-            <span>•</span>
-            <span className="text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded-full">
-              {semester.classe}
-            </span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Bonjour, {user?.fullName?.split(' ')[0] || 'Étudiant'} 👋
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {stats.isValidated
-              ? 'Toutes vos unités sont validées. Excellent travail !'
-              : 'Pilotez votre progression et anticipez vos résultats en temps réel.'}
-          </p>
-        </div>
+    <div className="w-full max-w-6xl mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+      {/* Left / Main column (8 cols) */}
+      <div className="lg:col-span-8 flex flex-col gap-gutter-lg">
+        {/* Hero Semester Average */}
+        <section aria-label="Moyenne du semestre" className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-sm uppercase text-on-surface-muted">
+            Ta moyenne
+          </span>
 
-        <button
-          onClick={onOpenAddGrade}
-          className="btn-neo-primary flex items-center gap-2 text-sm px-5 py-2.5 shadow-sm hover:shadow-md hover:shadow-indigo-500/20 active:scale-95 transition-all duration-200"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Ajouter une note</span>
-        </button>
-      </div>
+          <div className="flex items-baseline gap-gutter-xs tabular-nums">
+            <h2 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface">
+              {formatGrade(stats.correctedAverage)}
+            </h2>
+            <span className="font-headline text-headline-md text-on-surface-muted">/ 20</span>
+          </div>
 
-      {/* Rangée des 4 KPI Cards avec animation progressive */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Moyenne du Semestre */}
-        <div className="card-neo flex flex-col justify-between group cursor-default">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Moyenne générale</span>
-            <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center transition-transform group-hover:scale-110">
-              <Award className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-3 flex items-baseline gap-2">
-            <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-mono group-hover:text-indigo-600 transition-colors">
-              {stats.correctedAverage !== null ? stats.correctedAverage.toFixed(2) : '--'}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">/ 20</span>
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-            {stats.absenceMalus > 0 ? (
-              <span className="font-semibold text-rose-600">
-                Malus : -{stats.absenceMalus} pt
+          <div className="flex items-center gap-gutter-sm flex-wrap">
+            <p className="font-body text-body-lg text-on-surface">
+              {validatedCount} UE sur {totalUECount} validée{validatedCount > 1 ? 's' : ''}
+            </p>
+            {stats.absenceMalus > 0 && (
+              <span
+                role="status"
+                className="nb-pill-at-risk rounded-full px-gutter-sm py-gutter-xs inline-flex items-center gap-1 font-label text-label-sm"
+              >
+                <Icon name="warning" size={14} className="text-on-danger" />
+                <span>Malus d'assiduité : -{formatShort(stats.absenceMalus)} pt</span>
               </span>
-            ) : (
-              <span className="text-slate-500">Seuil : 12,00 / 20</span>
             )}
-            <span
-              className={`badge-neo ${
-                stats.isValidated
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : stats.correctedAverage !== null && stats.correctedAverage >= 12
-                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                  : 'bg-slate-100 text-slate-700'
-              }`}
-            >
-              {stats.isValidated ? 'Validé' : stats.correctedAverage ? 'En cours' : 'Non noté'}
+            <span className="font-body text-body-md text-on-surface-muted">
+              · Estimation indicative
             </span>
           </div>
-        </div>
+        </section>
 
-        {/* Crédits ECTS */}
-        <div className="card-neo flex flex-col justify-between group cursor-default">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Crédits ECTS</span>
-            <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-              S1
-            </span>
-          </div>
-          <div className="my-3 flex items-baseline gap-2">
-            <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-mono group-hover:text-indigo-600 transition-colors">
-              {stats.totalCredits}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">ECTS</span>
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Volume horaire</span>
-            <span className="font-semibold text-slate-800">{stats.totalHours} heures</span>
-          </div>
-        </div>
+        {/* UE Cards Grid with Mini Bullet Bars */}
+        <section aria-label="Liste des UE" className="flex flex-col gap-gutter-md">
+          <span className="font-label text-label-sm uppercase text-on-surface-muted">
+            Tes unités d'enseignement
+          </span>
 
-        {/* UE Validées */}
-        <div className="card-neo flex flex-col justify-between group cursor-default">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>UE Validées</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center transition-transform group-hover:scale-110">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-3 flex items-baseline gap-2">
-            <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight font-mono group-hover:text-emerald-600 transition-colors">
-              {validatedUECount}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">/ {stats.ues.length}</span>
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Critères</span>
-            <span className="font-medium text-slate-700">&ge; 10 & note &ge; 6</span>
-          </div>
-        </div>
-
-        {/* Absences non justifiées & Malus */}
-        <div className="card-neo flex flex-col justify-between group cursor-default">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold uppercase tracking-wider">
-            <span>Absences & Malus</span>
-            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center transition-transform group-hover:scale-110">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-3 flex items-baseline gap-2">
-            <span
-              className={`text-3xl sm:text-4xl font-extrabold tracking-tight font-mono transition-colors ${
-                stats.totalAbsenceHours > 0 ? 'text-rose-600' : 'text-slate-900 group-hover:text-indigo-600'
-              }`}
-            >
-              {stats.totalAbsenceHours}
-            </span>
-            <span className="text-sm font-semibold text-slate-400">heures</span>
-          </div>
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-500">Impact semestriel</span>
-            <span
-              className={`font-semibold ${
-                stats.absenceMalus > 0 ? 'text-rose-600' : 'text-emerald-600'
-              }`}
-            >
-              {stats.absenceMalus > 0 ? `-${stats.absenceMalus} pt` : 'Aucun malus'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Rangée Centrale : Histogramme dynamique + Diagnostic */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Graphique épuré des UE */}
-        <div className="card-neo lg:col-span-2 flex flex-col justify-between">
-          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-            <div>
-              <h2 className="font-bold text-base text-slate-900 flex items-center gap-2">
-                <span>Moyennes par Unité d'Enseignement</span>
-                <span className="text-[11px] font-normal text-slate-400 hidden sm:inline">(Cliquez sur une barre pour voir les détails)</span>
-              </h2>
-              <p className="text-xs text-slate-500">Ligne en tirets : seuil de validation requis (10/20)</p>
-            </div>
-            <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
-              6 Unités
-            </span>
-          </div>
-
-          {/* Graphique à barres animé */}
-          <div className="relative h-60 flex items-end gap-3 sm:gap-6 mt-6 pt-4 border-b border-slate-200">
-            {/* Ligne pointillée Seuil 10/20 */}
-            <div
-              className="absolute left-0 right-0 border-t border-dashed border-slate-300 z-10 pointer-events-none"
-              style={{ bottom: '50%' }}
-            >
-              <span className="absolute -top-3 right-0 bg-slate-800 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm animate-pulse-subtle">
-                Seuil 10/20
-              </span>
-            </div>
-
-            {/* Barres par UE avec transition de hauteur et hover glow */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
             {stats.ues.map((ue) => {
-              const code = ue.code || ue.name.split('—')[0].replace('UE ', 'UE');
-              const avg = ue.realAverage ?? 0;
-              const targetHeight = Math.min(100, Math.max(8, (avg / 20) * 100));
-              const currentHeight = animated ? targetHeight : 0;
-              const colors = modernColors[code] || {
-                bar: 'bg-indigo-500',
-                glow: 'hover:shadow-indigo-300/60',
-                tag: 'bg-slate-100 text-slate-700',
-                text: 'text-slate-800',
-              };
-              const isElim = ue.isInvalidated;
-              const isHovered = hoveredUE === ue.ueId;
+              const avg = ue.realAverage;
+              const isVal = !ue.isInvalidated && avg !== null && avg >= 10;
+              const pct = Math.min(100, Math.max(0, ((avg ?? 0) / 20) * 100));
 
-              return (
-                <div
-                  key={ue.ueId}
-                  onClick={() => onSelectUE(ue.ueId)}
-                  onMouseEnter={() => setHoveredUE(ue.ueId)}
-                  onMouseLeave={() => setHoveredUE(null)}
-                  className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
-                  title={`${ue.name} : ${ue.realAverage !== null ? `${ue.realAverage}/20` : 'Pas encore de note'}`}
-                >
-                  <span
-                    className={`text-xs font-bold font-mono mb-1.5 transition-all duration-200 ${
-                      isHovered ? 'text-indigo-600 scale-110 -translate-y-1' : 'text-slate-700'
-                    }`}
-                  >
-                    {ue.realAverage !== null ? ue.realAverage.toFixed(1) : '-'}
-                  </span>
-
-                  <div
-                    className={`w-full rounded-t-xl transition-all duration-700 ease-out hover:shadow-lg ${
-                      isElim ? 'bg-rose-400 hover:shadow-rose-300/60' : `${colors.bar} ${colors.glow}`
-                    } ${isHovered ? 'scale-x-105' : ''}`}
-                    style={{ height: `${currentHeight}%` }}
-                  />
-
-                  <span
-                    className={`text-xs font-bold mt-2 transition-all duration-200 ${
-                      isHovered ? 'text-indigo-600 scale-105 font-extrabold' : 'text-slate-600'
-                    }`}
-                  >
-                    {code}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Légende cliquable avec micro-animations */}
-          <div className="flex flex-wrap gap-2 mt-4">
-            {stats.ues.map((ue) => {
-              const code = ue.code || ue.name.split('—')[0].replace('UE ', 'UE');
-              const colors = modernColors[code] || {
-                tag: 'bg-slate-50 text-slate-700 border-slate-200',
-              };
               return (
                 <button
                   key={ue.ueId}
+                  type="button"
                   onClick={() => onSelectUE(ue.ueId)}
-                  onMouseEnter={() => setHoveredUE(ue.ueId)}
-                  onMouseLeave={() => setHoveredUE(null)}
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all duration-200 hover:scale-105 hover:shadow-sm flex items-center gap-1.5 ${colors.tag}`}
+                  aria-label={`${ue.name}, moyenne ${formatShort(avg)} sur 20, ${isVal ? 'Validée' : 'À risque'}`}
+                  className="nb-card bg-surface-elevated text-on-surface rounded-md px-gutter-md py-gutter-md flex flex-col gap-gutter-sm text-left cursor-pointer transition-transform duration-press hover:-translate-y-0.5 min-h-[44px]"
                 >
-                  <span className="font-bold">{code}</span>
-                  <span className="font-normal truncate max-w-[120px]">
-                    {ue.name.split('—')[1]?.trim() || ue.name}
+                  <span className="font-title text-title-md text-on-surface truncate w-full">
+                    {ue.name}
                   </span>
+
+                  <div className="flex items-center justify-between gap-gutter-sm w-full">
+                    <span className="font-body text-body-lg font-bold text-on-surface tabular-nums">
+                      {formatShort(avg)}
+                    </span>
+
+                    {isVal ? (
+                      <span
+                        role="status"
+                        className="nb-pill-validated rounded-full px-gutter-sm py-gutter-xs inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Icon name="check" size={14} className="text-on-primary" />
+                        <span className="font-label text-label-sm">Validée</span>
+                      </span>
+                    ) : (
+                      <span
+                        role="status"
+                        className="nb-pill-at-risk rounded-full px-gutter-sm py-gutter-xs inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Icon name="warning" size={14} className="text-on-danger" />
+                        <span className="font-label text-label-sm">
+                          {ue.isInvalidated ? 'À risque' : 'En cours'}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mini Bullet Bar with 10/20 Threshold Marker (50%) */}
+                  <div className="nb-bar-track-thin w-full" aria-hidden="true">
+                    <div
+                      className="h-full transition-all"
+                      style={{
+                        width: `${pct}%`,
+                        backgroundColor: isVal ? 'var(--color-secondary)' : 'var(--color-danger)',
+                      }}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5"
+                      style={{ left: '50%', backgroundColor: 'var(--color-primary)' }}
+                    />
+                  </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
 
-        {/* Bloc Diagnostic & Motivation */}
-        <div className="card-neo flex flex-col justify-between bg-gradient-to-br from-slate-900 to-indigo-950 text-white border-0 shadow-lg relative overflow-hidden group">
-          {/* Lueur d'ambiance */}
-          <div className="absolute -right-12 -top-12 w-40 h-40 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20 transition-all duration-500" />
-
-          <div className="relative z-10">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-indigo-400 animate-pulse" />
-                <h2 className="font-bold text-base text-white">Diagnostic & Conseils</h2>
-              </div>
-              <span className="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-bold">
-                IA INP-HB
+        {/* Bar chart: Moyennes par UE (Accessible Hover & Keyboard Focus) */}
+        <article className="nb-card bg-surface-elevated text-on-surface rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between gap-gutter-md flex-wrap">
+            <div className="flex flex-col">
+              <span className="font-label text-label-sm uppercase text-on-surface-muted">
+                Vue d'ensemble
               </span>
+              <h2 className="font-headline text-headline-md text-on-surface">
+                Moyennes par UE
+              </h2>
             </div>
 
-            {alerts.length > 0 ? (
-              <div className="flex flex-col gap-2.5">
-                {alerts.slice(0, 3).map((alert, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-3 rounded-xl border text-xs leading-relaxed transition-all duration-200 hover:scale-[1.01] ${
-                      alert.type === 'danger'
-                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                        : alert.type === 'warning'
-                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                        : alert.type === 'success'
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                        : 'bg-white/5 border-white/10 text-slate-300'
-                    }`}
+            <div aria-live="polite" className="min-h-[24px] flex items-center">
+              {activeBarUE ? (
+                <span className="nb-card bg-surface text-on-surface rounded-full px-gutter-sm py-0.5 font-label text-label-sm tabular-nums">
+                  {activeBarUE.name} : {formatGrade(activeBarUE.realAverage)} / 20
+                </span>
+              ) : (
+                <span className="font-label text-label-sm text-on-surface tabular-nums">
+                  Seuil UE : 10,0 / 20
+                </span>
+              )}
+            </div>
+          </header>
+
+          <div className="w-full overflow-x-auto">
+            <svg
+              viewBox="0 0 560 220"
+              className="w-full h-auto overflow-visible min-w-[320px]"
+              role="img"
+              aria-label="Graphique en barres des moyennes par UE avec ligne de seuil à 10 sur 20"
+            >
+              <line
+                x1="40"
+                y1="25"
+                x2="536"
+                y2="25"
+                stroke="var(--color-border-subtle)"
+                strokeWidth="1"
+                strokeDasharray="4 4"
+              />
+              <line
+                x1="40"
+                y1="175"
+                x2="536"
+                y2="175"
+                stroke="var(--color-border)"
+                strokeWidth="2"
+              />
+
+              <text x="30" y="29" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                20
+              </text>
+              <text x="30" y="104" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                10
+              </text>
+              <text x="30" y="179" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                0
+              </text>
+
+              {stats.ues.map((ue, idx) => {
+                const val = ue.realAverage ?? 0;
+                const barHeight = Math.max(8, (Math.min(20, val) / 20) * 150);
+                const barY = 175 - barHeight;
+                const barX = 64 + idx * 78;
+                const isUnderSeuil = val < 10 || ue.isInvalidated;
+                const isFocused = activeBarIdx === idx;
+                const shortLabel = `UE ${idx + 1}`;
+
+                return (
+                  <g
+                    key={ue.ueId}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`${ue.name} : ${formatGrade(val)} sur 20. Appuyer sur Entrée pour ouvrir.`}
+                    className="cursor-pointer focus:outline-none"
+                    onClick={() => onSelectUE(ue.ueId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectUE(ue.ueId);
+                      }
+                    }}
+                    onMouseEnter={() => setActiveBarIdx(idx)}
+                    onMouseLeave={() => setActiveBarIdx(null)}
+                    onFocus={() => setActiveBarIdx(idx)}
+                    onBlur={() => setActiveBarIdx(null)}
                   >
-                    <p className="font-bold text-sm text-white mb-0.5">{alert.title}</p>
-                    <p>{alert.message}</p>
-                  </div>
-                ))}
+                    <rect
+                      x={barX}
+                      y={barY}
+                      width="44"
+                      height={barHeight}
+                      rx="6"
+                      fill={isUnderSeuil ? 'var(--color-surface)' : 'var(--color-secondary)'}
+                      stroke={isUnderSeuil ? 'var(--color-danger)' : 'var(--color-border)'}
+                      strokeWidth={isFocused ? '3.5' : '2'}
+                      strokeDasharray={isUnderSeuil ? '4 3' : undefined}
+                    />
+                    <text
+                      x={barX + 22}
+                      y={barY - 8}
+                      textAnchor="middle"
+                      fill="var(--color-primary)"
+                      fontFamily="Quicksand, sans-serif"
+                      fontSize="13"
+                      fontWeight="700"
+                    >
+                      {formatShort(ue.realAverage)}
+                    </text>
+                    <text
+                      x={barX + 22}
+                      y="198"
+                      textAnchor="middle"
+                      fill="var(--color-primary)"
+                      fontFamily="Quicksand, sans-serif"
+                      fontSize="13"
+                      fontWeight="700"
+                    >
+                      {shortLabel}
+                    </text>
+                  </g>
+                );
+              })}
+
+              <line
+                x1="40"
+                y1="100"
+                x2="536"
+                y2="100"
+                stroke="var(--color-danger)"
+                strokeWidth="2"
+                strokeDasharray="6 5"
+              />
+              <text
+                x="534"
+                y="93"
+                textAnchor="end"
+                fill="var(--color-danger)"
+                fontFamily="Quicksand, sans-serif"
+                fontSize="12"
+                fontWeight="700"
+              >
+                seuil (10)
+              </text>
+            </svg>
+          </div>
+        </article>
+      </div>
+
+      {/* Right column (4 cols) */}
+      <aside aria-label="Objectifs et suivi" className="lg:col-span-4 flex flex-col gap-gutter-lg">
+        {/* Encouraging card */}
+        <article className="nb-card bg-action text-on-action rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <header>
+            <span className="font-label text-label-sm uppercase text-on-action">
+              {encouragementTitle}
+            </span>
+          </header>
+          <div>
+            <p className="font-body text-body-lg text-on-action text-pretty">
+              {encouragementMessage}
+            </p>
+          </div>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={onOpenSimulator}
+              className="rounded-md px-gutter-md py-gutter-xs bg-surface text-on-surface font-title text-body-md inline-flex items-center gap-1 cursor-pointer min-h-[40px]"
+            >
+              <span>Simuler mes prochaines notes</span>
+              <Icon name="arrow_forward" size={16} className="text-on-surface" />
+            </button>
+          </div>
+        </article>
+
+        {/* Goal progress bars */}
+        <section
+          aria-label="Tes objectifs"
+          className="nb-card bg-surface-elevated text-on-surface rounded-md p-gutter-lg flex flex-col gap-gutter-md"
+        >
+          <header className="flex items-center justify-between gap-gutter-sm">
+            <h2 className="font-headline text-headline-md text-on-surface">Tes objectifs</h2>
+            <button
+              type="button"
+              onClick={onNavigateToGoals}
+              className="font-label text-label-sm text-on-surface underline cursor-pointer min-h-[44px] px-1"
+            >
+              Voir tout
+            </button>
+          </header>
+
+          {previewGoals.map((ecue) => {
+            const current = ecue.realAverage ?? 0;
+            const pct = Math.min(100, Math.round((current / (ecue.target || 1)) * 100));
+            const isReached = current >= ecue.target && current > 0;
+
+            return (
+              <div key={ecue.ecueId} className="flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between gap-gutter-sm tabular-nums">
+                  <span className="font-title text-body-lg font-bold text-on-surface truncate">
+                    {ecue.name}
+                  </span>
+                  <span className="font-label text-label-sm text-on-surface shrink-0">
+                    {ecue.target}/20
+                  </span>
+                </div>
+                <div
+                  className="nb-bar-track"
+                  role="progressbar"
+                  aria-valuenow={pct}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label={`Objectif ${ecue.name} ${ecue.target} sur 20`}
+                >
+                  <div
+                    className={isReached ? 'nb-bar-fill' : 'nb-bar-fill-primary'}
+                    style={{ width: `${Math.max(4, pct)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-gutter-sm tabular-nums">
+                  <span className="font-body text-body-md text-on-surface">
+                    Moyenne : {formatShort(ecue.realAverage)} / 20
+                  </span>
+                  <span className="font-label text-label-sm text-on-surface">
+                    {isReached ? 'Atteint' : `${pct} %`}
+                  </span>
+                </div>
               </div>
-            ) : (
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Ajoutez vos premières évaluations pour que l'algorithme génère des analyses prédictives personnalisées.
-              </p>
-            )}
+            );
+          })}
+        </section>
+
+        {/* Line chart: Suivi de ma moyenne */}
+        <article className="nb-card bg-surface-elevated text-on-surface rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between gap-gutter-sm">
+            <div className="flex flex-col">
+              <span className="font-label text-label-sm uppercase text-on-surface-muted">
+                Évolution
+              </span>
+              <h2 className="font-headline text-headline-md text-on-surface">
+                Suivi de ma moyenne
+              </h2>
+            </div>
+            <span className="font-label text-label-sm text-on-surface tabular-nums">
+              {stats.correctedAverage !== null
+                ? `${stats.correctedAverage >= 10.8 ? '+' : ''}${formatGrade(stats.correctedAverage - 10.8)} pt`
+                : '+0,00 pt'}
+            </span>
+          </header>
+
+          <div className="w-full">
+            <svg
+              viewBox="0 0 320 190"
+              className="w-full h-auto overflow-visible"
+              role="img"
+              aria-label={`Graphique linéaire du suivi de ta moyenne avec seuil semestre à 12, moyenne actuelle ${formatGrade(stats.correctedAverage)}`}
+            >
+              <line
+                x1="34"
+                y1="22"
+                x2="306"
+                y2="22"
+                stroke="var(--color-border-subtle)"
+                strokeWidth="1"
+                strokeDasharray="4 4"
+              />
+              <line
+                x1="34"
+                y1="102"
+                x2="306"
+                y2="102"
+                stroke="var(--color-border-subtle)"
+                strokeWidth="1"
+                strokeDasharray="4 4"
+              />
+              <line
+                x1="34"
+                y1="156"
+                x2="306"
+                y2="156"
+                stroke="var(--color-border)"
+                strokeWidth="2"
+              />
+
+              <text x="26" y="26" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="11" fontWeight="700">
+                14
+              </text>
+              <text x="26" y="80" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="11" fontWeight="700">
+                12
+              </text>
+              <text x="26" y="134" textAnchor="end" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="11" fontWeight="700">
+                10
+              </text>
+
+              <line
+                x1="34"
+                y1="76"
+                x2="306"
+                y2="76"
+                stroke="var(--color-danger)"
+                strokeWidth="2"
+                strokeDasharray="6 5"
+              />
+              <text
+                x="40"
+                y="69"
+                textAnchor="start"
+                fill="var(--color-danger)"
+                fontFamily="Quicksand, sans-serif"
+                fontSize="11"
+                fontWeight="700"
+              >
+                seuil semestre (12)
+              </text>
+
+              <polyline
+                points="74,108 170,86 266,64"
+                fill="none"
+                stroke="var(--color-secondary)"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              <circle cx="74" cy="108" r="5.5" fill="var(--color-secondary)" stroke="var(--color-border)" strokeWidth="2" />
+              <text x="74" y="96" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                10,8
+              </text>
+              <text x="74" y="176" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                Sept.
+              </text>
+
+              <circle cx="170" cy="86" r="5.5" fill="var(--color-secondary)" stroke="var(--color-border)" strokeWidth="2" />
+              <text x="170" y="105" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                11,6
+              </text>
+              <text x="170" y="176" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                Oct.
+              </text>
+
+              <circle cx="266" cy="64" r="5.5" fill="var(--color-secondary)" stroke="var(--color-border)" strokeWidth="2" />
+              <text x="266" y="52" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                {formatGrade(stats.correctedAverage)}
+              </text>
+              <text x="266" y="176" textAnchor="middle" fill="var(--color-primary)" fontFamily="Quicksand, sans-serif" fontSize="12" fontWeight="700">
+                Nov.
+              </text>
+            </svg>
           </div>
-
-          <button
-            onClick={onOpenSimulator}
-            className="w-full mt-4 py-2.5 px-4 rounded-xl font-semibold text-xs bg-indigo-500 hover:bg-indigo-600 text-white transition-all duration-200 flex items-center justify-center gap-2 shadow-sm hover:shadow-indigo-500/40 hover:scale-[1.02] active:scale-95 relative z-10"
-          >
-            <TrendingUp className="w-4 h-4" />
-            <span>Lancer une simulation</span>
-            <ArrowRight className="w-3.5 h-3.5 ml-1 transition-transform group-hover:translate-x-1" />
-          </button>
-        </div>
-      </div>
-
-      {/* Rangée Inférieure : Objectifs + Matières à renforcer */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Objectifs personnels */}
-        <div className="card-neo flex flex-col gap-4">
-          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-            <h2 className="font-bold text-base text-slate-900">Objectifs personnels</h2>
-            <span className="text-xs text-slate-500 font-medium">Progression</span>
-          </div>
-
-          {ecuesWithTarget.length > 0 ? (
-            <div className="flex flex-col gap-3.5">
-              {ecuesWithTarget.map((ecue) => {
-                const target = ecue.targetGrade ?? 12;
-                const current = ecue.realAverage ?? 0;
-                const percent = Math.min(100, Math.round((current / target) * 100));
-                const isReached = current >= target;
-
-                return (
-                  <div key={ecue.ecueId} className="flex flex-col gap-1.5 group">
-                    <div className="flex justify-between items-center text-xs font-semibold">
-                      <span className="text-slate-800 group-hover:text-indigo-600 transition-colors">
-                        {ecue.name}
-                      </span>
-                      <span className="font-mono text-slate-500">
-                        <strong className="text-slate-900">{current > 0 ? current.toFixed(1) : '--'}</strong> / {target}
-                        {isReached && (
-                          <span className="ml-1.5 text-emerald-600 font-bold animate-pulse">✓ Atteint</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all duration-1000 ease-out ${
-                          isReached
-                            ? 'bg-emerald-500'
-                            : percent > 70
-                            ? 'bg-indigo-500'
-                            : 'bg-amber-500'
-                        }`}
-                        style={{ width: animated ? `${percent}%` : '0%' }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="text-xs text-slate-500 py-3">
-              Aucun objectif fixé pour le moment. Vous pouvez en définir dans l'onglet <strong>UE & Matières</strong>.
-            </div>
-          )}
-        </div>
-
-        {/* Matières à renforcer */}
-        <div className="card-neo flex flex-col gap-4">
-          <div className="flex justify-between items-center pb-2 border-b border-slate-100">
-            <h2 className="font-bold text-base text-slate-900">Matières à surveiller</h2>
-            <span className="text-xs text-slate-500 font-medium">&lt; 12/20</span>
-          </div>
-
-          {weakECUEs.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              {weakECUEs.map((ecue) => {
-                const isElim = (ecue.realAverage ?? 0) < 6;
-                return (
-                  <div
-                    key={ecue.ecueId}
-                    onClick={() => onSelectUE(ecue.ueId)}
-                    className="flex justify-between items-center p-2.5 rounded-xl border border-slate-100 hover:border-indigo-200 hover:bg-indigo-50/30 cursor-pointer transition-all duration-200 hover:scale-[1.01]"
-                  >
-                    <div>
-                      <p className="font-semibold text-xs text-slate-900">{ecue.name}</p>
-                      <p className="text-[11px] text-slate-400">{ecue.ueName.split('—')[0]}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`badge-neo font-mono ${
-                          isElim
-                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                            : 'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}
-                      >
-                        {ecue.realAverage !== null ? `${ecue.realAverage.toFixed(1)} / 20` : '--'}
-                      </span>
-                      {isElim && (
-                        <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
-                          Rattrapage
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs text-emerald-700 font-medium p-3 bg-emerald-50 rounded-xl">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Toutes les matières notées ont une moyenne supérieure à 12/20 !</span>
-            </div>
-          )}
-
-          <p className="text-[11px] text-slate-400 mt-auto">
-            * Les résultats affichés sont des estimations prévisionnelles indicatives.
-          </p>
-        </div>
-      </div>
+        </article>
+      </aside>
     </div>
   );
 };

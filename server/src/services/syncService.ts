@@ -22,7 +22,7 @@ export function processSyncQueue(
     try {
       if (action.entity === 'evaluation') {
         if (action.type === 'CREATE' || action.type === 'UPDATE') {
-          saveEvaluation(
+          const evalId = saveEvaluation(
             {
               id: action.entityId,
               ecueId: action.payload.ecueId,
@@ -36,15 +36,27 @@ export function processSyncQueue(
             },
             userId
           );
-          processedCount++;
+          if (evalId) {
+            processedCount++;
+          } else {
+            errors.push({ actionId: action.id, error: 'Action non autorisée ou ECUE introuvable.' });
+          }
         } else if (action.type === 'DELETE') {
-          deleteEvaluation(action.entityId, userId);
-          processedCount++;
+          const ok = deleteEvaluation(action.entityId, userId);
+          if (ok) {
+            processedCount++;
+          } else {
+            errors.push({ actionId: action.id, error: 'Action non autorisée ou évaluation introuvable.' });
+          }
         }
       } else if (action.entity === 'ecue') {
         if (action.type === 'UPDATE') {
-          updateECUESettings(action.entityId, userId, action.payload);
-          processedCount++;
+          const ok = updateECUESettings(action.entityId, userId, action.payload);
+          if (ok) {
+            processedCount++;
+          } else {
+            errors.push({ actionId: action.id, error: 'Action non autorisée ou ECUE introuvable.' });
+          }
         }
       }
     } catch (err: any) {
